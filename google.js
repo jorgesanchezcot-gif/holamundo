@@ -11,6 +11,9 @@ const calendario = (() => {
   const CLAVE_EVENTOS = "mi-dia-a-dia-google-eventos";
   const CADA = 2 * 60 * 1000;
 
+  // Colores que Google Calendar permite poner a un evento suelto.
+  const COLORES = ["", "#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#039be5", "#616161", "#3f51b5", "#0b8043", "#d50000"];
+
   let token = null; // { valor, caduca }
   let copia = null; // { hora, eventos }
   let porDia = new Map();
@@ -68,15 +71,16 @@ const calendario = (() => {
     cargando = true;
     try {
       const d = hoy();
-      const rango = { timeMin: fecha(sumar(d, -62)).toISOString(), timeMax: fecha(sumar(d, 183)).toISOString() };
+      const rango = { timeMin: fecha(sumar(d, -186)).toISOString(), timeMax: fecha(sumar(d, 400)).toISOString() };
       const calendarios = (await pedir("/users/me/calendarList", { maxResults: 250 })).filter((c) => c.selected || c.primary);
       const listas = await Promise.all(calendarios.map((c) =>
         pedir(`/calendars/${encodeURIComponent(c.id)}/events`, { ...rango, singleEvents: true, orderBy: "startTime", maxResults: 2500 })
+          .then((l) => l.map((e) => ({ ...e, color: COLORES[e.colorId] || c.backgroundColor })))
           .catch((e) => { if (e.estado === 404) return []; throw e; })));
       if (mia !== ronda) return;
       const eventos = listas.flat()
         .filter((e) => e.status !== "cancelled" && e.start && e.end && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
-        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime }));
+        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, color: /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : "#039be5" }));
       copia = { hora: Date.now(), eventos };
       error = "";
       indexar();

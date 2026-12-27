@@ -9,6 +9,7 @@ const REGIONES = ["Cadera", "Rodilla", "Pie y tobillo", "Hombro y codo", "Mano y
 const ROLES = ["Primer cirujano", "Primer ayudante", "Segundo ayudante", "Observador"];
 const AREAS = ["Casa", "Hospital", "Estudio", "Papeleo", "Personal"];
 const GASTOS = ["Casa", "Comida", "Transporte", "Ocio", "Formación", "Otros"];
+const DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const INGRESOS = ["Nómina", "Guardias", "Otros"];
 
 /* ---------- Fechas (siempre en hora local, como "AAAA-MM-DD") ---------- */
@@ -150,16 +151,24 @@ function importe(form, nombre) {
 }
 function etiquetasDia(d) {
   const e = [];
-  if (saliente(d)) e.push(["saliente", "Saliente", "Sal"]);
-  for (const t of turnosDe(d)) e.push([t, ...TURNOS[t]]);
+  const google = calendario.eventos(d);
+  if (saliente(d) && !google.some((g) => /salient/i.test(g.titulo))) e.push(["saliente", "Saliente", "Sal"]);
+  for (const t of datos.turnos[d] || []) e.push([t, ...TURNOS[t]]);
   const n = planesDe(d).length;
   if (n) e.push(["plan", n > 1 ? `${n} planes` : "Plan", n > 1 ? `${n} pl.` : "Plan"]);
-  const g = calendario.eventos(d).length;
-  if (g) e.push(["plan", g > 1 ? `${g} eventos` : "1 evento", `${g} ev.`]);
+  for (const g of google) e.push(["google", g.titulo, g.titulo, g.color]);
   return e;
 }
-const pintarEtiquetas = (d) => etiquetasDia(d).map(([t, largo, corto]) =>
-  h("span", { class: `turno t-${t}` }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto)));
+// Texto oscuro o claro según el color de fondo del evento.
+function colores(fondo = "#039be5") {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(fondo.slice(i, i + 2), 16) / 255) ** 2.2);
+  return `background:${fondo};color:${0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#111111" : "#ffffff"}`;
+}
+const MAX_ETIQUETAS = 4;
+const recortar = (l) => (l.length > MAX_ETIQUETAS
+  ? [...l.slice(0, MAX_ETIQUETAS - 1), h("span", { class: "turno t-plan" }, `+${l.length - MAX_ETIQUETAS + 1}`)] : l);
+const pintarEtiquetas = (d) => recortar(etiquetasDia(d).map(([t, largo, corto, color]) =>
+  h("span", { class: `turno t-${t}`, title: largo, style: t === "google" && colores(color) }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto))));
 
 function selectorMes(mes, alCambiar) {
   return h("div", { class: "mes" }, h("h2", {}, nombreMes(mes)),
@@ -168,7 +177,7 @@ function selectorMes(mes, alCambiar) {
 }
 
 /* ---------- Estado de pantalla ---------- */
-const ui = { mes: hoy().slice(0, 7), mesDinero: hoy().slice(0, 7), pincel: "guardia", tipo: "gasto", fechaPlan: "" };
+const ui = { mes: hoy().slice(0, 7), mesDinero: hoy().slice(0, 7), mesGoogle: hoy().slice(0, 7), diaGoogle: hoy(), pincel: "guardia", tipo: "gasto", fechaPlan: "" };
 
 /* ---------- Tareas ---------- */
 function filaTarea(t) {
@@ -191,15 +200,42 @@ function formTarea(fechaInicial) {
 
 /* ---------- Google Calendar ---------- */
 const horaDe = (x) => new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" }).format(new Date(x));
+function calendarioGoogle(d) {
+  const [a, m] = ui.mesGoogle.split("-").map(Number);
+  const total = new Date(a, m, 0).getDate();
+  const hueco = (new Date(a, m - 1, 1).getDay() + 6) % 7;
+  const elegido = ui.diaGoogle;
+  const suyos = calendario.eventos(elegido);
+  const largo = { weekday: "long", day: "numeric", month: "long" };
+  const empieza = (x, e) => !e.todoElDia && iso(new Date(e.inicio)) === x;
+  return [
+    selectorMes(ui.mesGoogle, (x) => { ui.mesGoogle = x; ui.diaGoogle = x === hoy().slice(0, 7) ? hoy() : `${x}-01`; pintar(); }),
+    h("div", { class: "calendario" },
+      DIAS_SEMANA.map((s) => h("span", {}, s)),
+      Array.from({ length: hueco }, () => h("i")),
+      Array.from({ length: total }, (_, i) => `${ui.mesGoogle}-${dos(i + 1)}`).map((x) => {
+        const evs = calendario.eventos(x);
+        return h("button", { type: "button", class: `dia${x === d ? " hoy" : ""}`, "data-foco": `g-${x}`, "aria-pressed": String(x === elegido),
+          "aria-label": `${formato(x, largo)}: ${evs.map((e) => e.titulo).join(", ") || "sin eventos"}`,
+          onclick: () => { ui.diaGoogle = x; pintar(); },
+        }, h("b", {}, String(fecha(x).getDate())), recortar(evs.map((e) =>
+          h("span", { class: "turno t-google", title: e.titulo, style: colores(e.color) },
+            empieza(x, e) && h("span", { class: "ent" }, `${horaDe(e.inicio)} `), e.titulo))));
+      }),
+      Array.from({ length: (7 - ((hueco + total) % 7)) % 7 }, () => h("i"))),
+    h("h3", {}, mayuscula(formato(elegido, largo))),
+    suyos.length ? h("ul", { class: "lista" }, suyos.map((e) => h("li", {},
+      h("span", { class: "punto", style: colores(e.color) }),
+      h("span", { class: "texto" }, e.titulo, h("small", {}, e.todoElDia ? "Todo el día" : empieza(elegido, e) ? `${horaDe(e.inicio)} a ${horaDe(e.fin)}` : "Continúa")))))
+      : vacio("Sin eventos este día."),
+  ];
+}
 function seccionGoogle(d) {
   const { conectado, hora, error } = calendario.estado();
-  const filas = Array.from({ length: 7 }, (_, i) => sumar(d, i)).flatMap((x) => calendario.eventos(x).map((e) => [x, e]));
   const cuando = hora && `${iso(new Date(hora)) === d ? "" : `${corta(iso(new Date(hora)))}, `}${horaDe(hora)}`;
-  return seccion("Google Calendar, próximos 7 días",
+  return seccion("Google Calendar",
     error && h("p", { class: "nota", style: "margin-bottom:12px" }, error),
-    filas.length ? h("ul", { class: "lista" }, filas.map(([x, e]) => h("li", {}, h("span", { class: "texto" }, e.titulo,
-      h("small", {}, `${x === d ? "Hoy" : corta(x)}, ${e.todoElDia ? "todo el día" : iso(new Date(e.inicio)) === x ? horaDe(e.inicio) : "continúa"}`)))))
-      : vacio(hora ? "Sin eventos en los próximos 7 días." : "Conéctalo para ver aquí tus eventos."),
+    hora ? calendarioGoogle(d) : vacio("Conéctalo para ver aquí tu calendario."),
     h("div", { class: "fila", style: "margin-top:12px" },
       !conectado && h("button", { type: "button", class: "principal", "data-foco": "google", onclick: calendario.conectar }, hora ? "Volver a conectar" : "Conectar"),
       (conectado || hora) && h("button", { type: "button", onclick: calendario.desconectar }, "Desconectar"),
@@ -230,10 +266,10 @@ function vistaHoy() {
     h("p", { class: "entrada" }, frase),
     h("ul", { class: "tira", "aria-label": "Próximos 14 días" }, Array.from({ length: 14 }, (_, i) => sumar(d, i)).map((x) =>
       h("li", {}, h("span", { class: "sem" }, formato(x, { weekday: "short" })), h("span", { class: "num" }, String(fecha(x).getDate())), pintarEtiquetas(x)))),
+    calendario.activo && seccionGoogle(d),
     h("div", { class: "dos" },
       seccion("Tareas de hoy", formTarea(d), tareas.length ? h("ul", { class: "lista" }, tareas.map(filaTarea)) : vacio("Nada pendiente para hoy.")),
       h("div", {},
-        calendario.activo && seccionGoogle(d),
         seccion("Próximos planes", planes.length
           ? h("ul", { class: "lista" }, planes.map((p) => h("li", {}, h("span", { class: "texto" }, p.titulo, h("small", {}, cuandoPlan(p))))))
           : vacio("Sin planes con fecha. En Ocio puedes ver qué fines de semana tienes sin guardia.")),
@@ -265,7 +301,7 @@ function vistaTrabajo() {
       h("div", { class: "fila pinceles", role: "group", "aria-label": "Turno que vas a marcar" }, Object.entries(TURNOS).map(([t, [n]]) =>
         h("button", { type: "button", class: `t-${t}`, "aria-pressed": String(t === ui.pincel), "data-foco": `p-${t}`, onclick: () => { ui.pincel = t; pintar(); } }, n))),
       h("div", { class: "calendario" },
-        ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"].map((s) => h("span", {}, s)),
+        DIAS_SEMANA.map((s) => h("span", {}, s)),
         Array.from({ length: hueco }, () => h("i")),
         dias.map((d) => {
           const puestos = etiquetasDia(d).map(([, n]) => n.toLowerCase());

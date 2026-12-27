@@ -83,6 +83,11 @@ ul { list-style: none; margin: 0; padding: 0; }
 .t-planta { --c: var(--planta); } .t-sesion { --c: var(--sesion); } .t-vacaciones { --c: var(--vacaciones); }
 .t-plan { --c: transparent; color: var(--tinta); box-shadow: inset 0 0 0 1px var(--suave); }
 
+.turno.t-google { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding: 1px 4px; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.punto { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+h3 { font-size: 1rem; margin: 20px 0 8px; }
+.dia[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--tinta); }
+
 .mes { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .mes h2 { margin: 0; flex: 1; }
 .mes button { width: 44px; padding: 0; }
@@ -137,5 +142,6 @@ footer p { max-width: 55ch; }
   form > button { grid-column: 1 / -1 !important; }
   .objetivo form > button { grid-column: auto !important; }
   .dia { min-height: 72px; padding: 4px 2px; }
+  .turno.t-google { font-size: .68rem; padding: 1px 2px; }
   .ent { display: none; } .abr { display: inline; }
 }
