@@ -99,7 +99,9 @@ const borrar = (nombre, id, mensaje) => cambiar((d) => { d[nombre] = d[nombre].f
 const editar = (nombre, id, cambios) => cambiar((d) => Object.assign(d[nombre].find((o) => o.id === id), cambios));
 
 /* ---------- Turnos ---------- */
-const hay = (d, t) => (datos.turnos[d] || []).includes(t);
+const marcado = (d, t) => (datos.turnos[d] || []).includes(t);
+const hay = (d, t) => marcado(d, t) || (t === "guardia" && calendario.guardia(d));
+const turnosDe = (d) => Object.keys(TURNOS).filter((t) => hay(d, t));
 const saliente = (d) => hay(sumar(d, -1), "guardia");
 const planesDe = (d) => datos.planes.filter((p) => p.fecha === d && !p.hecho);
 const porFecha = (a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || ""));
@@ -149,9 +151,11 @@ function importe(form, nombre) {
 function etiquetasDia(d) {
   const e = [];
   if (saliente(d)) e.push(["saliente", "Saliente", "Sal"]);
-  for (const t of datos.turnos[d] || []) e.push([t, ...TURNOS[t]]);
+  for (const t of turnosDe(d)) e.push([t, ...TURNOS[t]]);
   const n = planesDe(d).length;
   if (n) e.push(["plan", n > 1 ? `${n} planes` : "Plan", n > 1 ? `${n} pl.` : "Plan"]);
+  const g = calendario.eventos(d).length;
+  if (g) e.push(["plan", g > 1 ? `${g} eventos` : "1 evento", `${g} ev.`]);
   return e;
 }
 const pintarEtiquetas = (d) => etiquetasDia(d).map(([t, largo, corto]) =>
@@ -185,11 +189,34 @@ function formTarea(fechaInicial) {
     h("button", { class: "principal" }, "Añadir"));
 }
 
+/* ---------- Google Calendar ---------- */
+const horaDe = (x) => new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" }).format(new Date(x));
+function seccionGoogle(d) {
+  const { conectado, hora, error } = calendario.estado();
+  const filas = Array.from({ length: 7 }, (_, i) => sumar(d, i)).flatMap((x) => calendario.eventos(x).map((e) => [x, e]));
+  const cuando = hora && `${iso(new Date(hora)) === d ? "" : `${corta(iso(new Date(hora)))}, `}${horaDe(hora)}`;
+  return seccion("Google Calendar, próximos 7 días",
+    error && h("p", { class: "nota", style: "margin-bottom:12px" }, error),
+    filas.length ? h("ul", { class: "lista" }, filas.map(([x, e]) => h("li", {}, h("span", { class: "texto" }, e.titulo,
+      h("small", {}, `${x === d ? "Hoy" : corta(x)}, ${e.todoElDia ? "todo el día" : iso(new Date(e.inicio)) === x ? horaDe(e.inicio) : "continúa"}`)))))
+      : vacio(hora ? "Sin eventos en los próximos 7 días." : "Conéctalo para ver aquí tus eventos."),
+    h("div", { class: "fila", style: "margin-top:12px" },
+      !conectado && h("button", { type: "button", class: "principal", "data-foco": "google", onclick: calendario.conectar }, hora ? "Volver a conectar" : "Conectar"),
+      (conectado || hora) && h("button", { type: "button", onclick: calendario.desconectar }, "Desconectar"),
+      cuando && h("span", { class: "nota" }, `Actualizado: ${cuando}`)));
+}
+// Las actualizaciones automáticas no deben borrar lo que se está escribiendo.
+function pintarSinMolestar() {
+  const escribiendo = [...vista.querySelectorAll("form input")].some((i) => i.value !== i.defaultValue)
+    || (vista.contains(document.activeElement) && document.activeElement.matches("form select, form input[type=date], form input[type=time]"));
+  if (!escribiendo) pintar();
+}
+
 /* ---------- Vistas ---------- */
 function vistaHoy() {
   const d = hoy();
-  const turnos = [saliente(d) && "saliente de guardia", ...(datos.turnos[d] || []).map((t) => TURNOS[t][0].toLowerCase())].filter(Boolean);
-  const proxima = Object.keys(datos.turnos).filter((x) => x > d && hay(x, "guardia")).sort()[0];
+  const turnos = [saliente(d) && "saliente de guardia", ...turnosDe(d).map((t) => TURNOS[t][0].toLowerCase())].filter(Boolean);
+  const proxima = [...Object.keys(datos.turnos), ...calendario.diasConGuardia()].filter((x) => x > d && hay(x, "guardia")).sort()[0];
   const dias = proxima && Math.round((fecha(proxima) - fecha(d)) / 864e5);
   const frase = [
     turnos.length ? `Hoy: ${turnos.join(", ")}.` : "",
@@ -206,6 +233,7 @@ function vistaHoy() {
     h("div", { class: "dos" },
       seccion("Tareas de hoy", formTarea(d), tareas.length ? h("ul", { class: "lista" }, tareas.map(filaTarea)) : vacio("Nada pendiente para hoy.")),
       h("div", {},
+        calendario.activo && seccionGoogle(d),
         seccion("Próximos planes", planes.length
           ? h("ul", { class: "lista" }, planes.map((p) => h("li", {}, h("span", { class: "texto" }, p.titulo, h("small", {}, cuandoPlan(p))))))
           : vacio("Sin planes con fecha. En Ocio puedes ver qué fines de semana tienes sin guardia.")),
@@ -230,7 +258,8 @@ function vistaTrabajo() {
   const roles = ROLES.map((r) => [r, ops.filter((o) => o.rol === r).length]).filter(([, n]) => n);
   return [
     h("h1", {}, "Trabajo"),
-    h("p", { class: "entrada" }, "Elige un turno y toca los días que lo tienes. Vuelve a tocar un día para quitarlo. El saliente aparece solo al día siguiente de cada guardia."),
+    h("p", { class: "entrada" }, "Elige un turno y toca los días que lo tienes. Vuelve a tocar un día para quitarlo. El saliente aparece solo al día siguiente de cada guardia.",
+      calendario.activo && " Los eventos de Google Calendar con la palabra «guardia» también cuentan; esos se cambian en Google."),
     h("section", {},
       selectorMes(ui.mes, (x) => { ui.mes = x; pintar(); }),
       h("div", { class: "fila pinceles", role: "group", "aria-label": "Turno que vas a marcar" }, Object.entries(TURNOS).map(([t, [n]]) =>
@@ -242,7 +271,7 @@ function vistaTrabajo() {
           const puestos = etiquetasDia(d).map(([, n]) => n.toLowerCase());
           return h("button", {
             type: "button", class: `dia${d === hoy() ? " hoy" : ""}`, "data-foco": d,
-            "aria-label": `${formato(d, { weekday: "long", day: "numeric", month: "long" })}: ${puestos.join(", ") || "sin turnos"}. ${hay(d, ui.pincel) ? "Quitar" : "Poner"} ${nombre}`,
+            "aria-label": `${formato(d, { weekday: "long", day: "numeric", month: "long" })}: ${puestos.join(", ") || "sin turnos"}. ${marcado(d, ui.pincel) ? "Quitar" : "Poner"} ${nombre}`,
             onclick: () => alternar(d),
           }, h("b", {}, String(fecha(d).getDate())), pintarEtiquetas(d));
         }),
@@ -296,7 +325,8 @@ function vistaOcio() {
       seccion("Próximos fines de semana", h("ul", { class: "lista" }, findes.map((f) => h("li", {},
         h("span", { class: "texto" }, `${formato(f.s, { day: "numeric", month: "short" })} y ${formato(f.dom, { day: "numeric", month: "short" })}`,
           h("small", { class: f.ocupado.length && "tarde" }, f.ocupado.length ? mayuscula(f.ocupado.join(", ")) : "Sin guardias apuntadas"),
-          f.planes.map((p) => h("small", {}, p.titulo))),
+          f.planes.map((p) => h("small", {}, p.titulo)),
+          [...new Set([f.s, f.dom].flatMap(calendario.eventos))].map((e) => h("small", {}, e.titulo))),
         !f.ocupado.length && h("button", { type: "button", "aria-label": `Planear el fin de semana del ${corta(f.s)}`, onclick: () => {
           ui.fechaPlan = f.s < d ? d : f.s; pintar(); document.querySelector('[data-foco="plan"]').focus();
         } }, "Planear")))))),
@@ -432,5 +462,6 @@ archivo.addEventListener("change", async () => {
 });
 
 cargar();
+calendario.iniciar(pintarSinMolestar);
 pintar();
 if (bloqueado) avisar("No se han podido leer los datos guardados. Restaura una copia para seguir.");
