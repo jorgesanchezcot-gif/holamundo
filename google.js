@@ -32,6 +32,9 @@ const calendario = (() => {
   // «Guardia trauma» cuenta como guardia; «Saliente de guardia» o «Sin guardia», no.
   const esGuardia = (t) => /(^|[^\p{L}])guardia([^\p{L}]|$)/iu.test(t) && !/salient|sin guardia/i.test(t);
 
+  // «Quirófano» o un nombre que acaba en Q y número, como «Hospital Q3».
+  const esQuirofano = (t) => /quir[oó]fano/i.test(t) || /(^|\s)Q\d{1,3}$/.test(t.trim());
+
   // Lo que Google añade solo: festivos, fases de la luna, cumpleaños de contactos...
   const calendarioAutomatico = (c) => /@group\.v\.calendar\.google\.com$/.test(c.id);
   const eventoAutomatico = (e) => e.eventType === "birthday" && (!!e.birthdayProperties?.contact || e.birthdayProperties?.type === "self");
@@ -152,8 +155,10 @@ const calendario = (() => {
   return {
     activo: !!GOOGLE_CLIENTE, iniciar, conectar, desconectar, actualizar,
     eventos: (d) => porDia.get(d) || [],
+    esQuirofano: (e) => esQuirofano(e.titulo),
     guardia: (d) => (porDia.get(d) || []).some((e) => esGuardia(e.titulo)),
-    diasConGuardia: () => [...porDia.keys()].filter((d) => porDia.get(d).some((e) => esGuardia(e.titulo))),
+    quirofano: (d) => (porDia.get(d) || []).some((e) => esQuirofano(e.titulo)),
+    dias: () => [...porDia.keys()],
     estado: () => ({ conectado: vigente(), hora: copia?.hora, error }),
   };
 })();
