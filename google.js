@@ -11,9 +11,6 @@ const calendario = (() => {
   const CLAVE_EVENTOS = "mi-dia-a-dia-google-eventos";
   const CADA = 2 * 60 * 1000;
 
-  // Colores que Google Calendar permite poner a un evento suelto.
-  const COLORES = ["", "#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#039be5", "#616161", "#3f51b5", "#0b8043", "#d50000"];
-
   let token = null; // { valor, caduca }
   let copia = null; // { hora, eventos }
   let porDia = new Map();
@@ -29,11 +26,33 @@ const calendario = (() => {
   };
   const vigente = () => !!token && token.caduca > Date.now() + 30000;
 
-  // «Guardia trauma» cuenta como guardia; «Saliente de guardia» o «Sin guardia», no.
-  const esGuardia = (t) => /(^|[^\p{L}])guardia([^\p{L}]|$)/iu.test(t) && !/salient|sin guardia/i.test(t);
+  // Decide qué es cada evento por su nombre. Importa el orden: «Policlínico San Lázaro» es consulta, no quirófano.
+  const SITIOS = [["santa isabel", "santaisabel"], ["san lazaro", "sanlazaro"], ["cruz roja", "cruzroja"], ["huvm", "huvm"]];
+  function clasificar(titulo, delPlanning) {
+    const t = titulo.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (/salient/.test(t)) return "saliente";
+    if (/\bguardia\b/.test(t) && !/sin guardia/.test(t)) return "guardia";
+    if (/libranza|libre disposicion|vacaciones/.test(t)) return "libre";
+    if (/sesion clinica|reunion jefe/.test(t) || (delPlanning && /\b(sesion|reunion)\b/.test(t))) return "sesion";
+    if (/policlinico|\bpoli\b|\byesos\b|ambulatorio|\bceem\b/.test(t)) return "consulta";
+    const sitio = SITIOS.find(([nombre]) => t.includes(nombre));
+    if (sitio) return sitio[1];
+    if (/quirofano|\bq\d{1,3}\b/.test(t)) return "quirofano";
+    return delPlanning ? "consulta" : "personal";
+  }
+  const QUIROFANOS = ["quirofano", ...SITIOS.map(([, clase]) => clase)];
+  const esTurno = (e, t) => (t === "quirofano" ? QUIROFANOS.includes(e.clase) : e.clase === t);
+  const ORDEN = ["guardia", "saliente", ...QUIROFANOS, "consulta", "sesion", "libre", "personal"];
 
-  // «Quirófano» o un nombre que acaba en Q y número, como «Hospital Q3».
-  const esQuirofano = (t) => /quir[oó]fano/i.test(t) || /(^|\s)Q\d{1,3}$/.test(t.trim());
+  // «SAN LÁZARO Q3» se lee mejor como «San Lázaro Q3». Las siglas se quedan igual.
+  function nombreLegible(titulo) {
+    if (titulo !== titulo.toUpperCase()) return titulo;
+    return titulo.replace(/\p{L}+\d*/gu, (p) => {
+      if (/^(HUVM|CEEM|PAP|SJ|CA|Q\d+)$/.test(p)) return p;
+      if (/^(Y|DE|DEL|LA|EL|EN)$/.test(p)) return p.toLowerCase();
+      return { REUNION: "Reunión", SESION: "Sesión", CLINICA: "Clínica" }[p] || p[0] + p.slice(1).toLowerCase();
+    });
+  }
 
   // Lo que Google añade solo: festivos, fases de la luna, cumpleaños de contactos...
   const calendarioAutomatico = (c) => /@group\.v\.calendar\.google\.com$/.test(c.id);
@@ -54,8 +73,13 @@ const calendario = (() => {
   }
   function indexar() {
     porDia = new Map();
-    for (const e of copia?.eventos || []) for (const d of diasDe(e)) porDia.set(d, [...(porDia.get(d) || []), e]);
-    for (const l of porDia.values()) l.sort((a, b) => b.todoElDia - a.todoElDia || new Date(a.inicio) - new Date(b.inicio));
+    const vistos = new Set(); // El mismo evento puede llegar por dos calendarios.
+    const eventos = (copia?.eventos || []).filter((e) => {
+      const clave = `${e.titulo}|${e.inicio}|${e.fin}`;
+      return !vistos.has(clave) && vistos.add(clave);
+    }).map((e) => ({ ...e, titulo: nombreLegible(e.titulo), clase: clasificar(e.titulo, e.delPlanning) }));
+    for (const e of eventos) for (const d of diasDe(e)) porDia.set(d, [...(porDia.get(d) || []), e]);
+    for (const l of porDia.values()) l.sort((a, b) => ORDEN.indexOf(a.clase) - ORDEN.indexOf(b.clase) || b.todoElDia - a.todoElDia || new Date(a.inicio) - new Date(b.inicio));
   }
 
   async function pedir(ruta, parametros) {
@@ -82,12 +106,13 @@ const calendario = (() => {
       const calendarios = (await pedir("/users/me/calendarList", { maxResults: 250 })).filter((c) => (c.selected || c.primary) && !calendarioAutomatico(c));
       const listas = await Promise.all(calendarios.map((c) =>
         pedir(`/calendars/${encodeURIComponent(c.id)}/events`, { ...rango, singleEvents: true, orderBy: "startTime", maxResults: 2500 })
-          .then((l) => l.map((e) => ({ ...e, color: COLORES[e.colorId] || c.backgroundColor })))
+          // El planning del hospital llega como calendario suscrito por enlace.
+          .then((l) => l.map((e) => ({ ...e, delPlanning: c.id.endsWith("@import.calendar.google.com") })))
           .catch((e) => { if (e.estado === 404) return []; throw e; })));
       if (mia !== ronda) return;
       const eventos = listas.flat()
         .filter((e) => e.status !== "cancelled" && !eventoAutomatico(e) && e.start && e.end && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
-        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, color: /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : "#039be5" }));
+        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, delPlanning: e.delPlanning }));
       copia = { hora: Date.now(), eventos };
       error = "";
       indexar();
@@ -155,9 +180,8 @@ const calendario = (() => {
   return {
     activo: !!GOOGLE_CLIENTE, iniciar, conectar, desconectar, actualizar,
     eventos: (d) => porDia.get(d) || [],
-    esQuirofano: (e) => esQuirofano(e.titulo),
-    guardia: (d) => (porDia.get(d) || []).some((e) => esGuardia(e.titulo)),
-    quirofano: (d) => (porDia.get(d) || []).some((e) => esQuirofano(e.titulo)),
+    tiene: (d, t) => (porDia.get(d) || []).some((e) => esTurno(e, t)),
+    esQuirofano: (e) => esTurno(e, "quirofano"),
     dias: () => [...porDia.keys()],
     estado: () => ({ conectado: vigente(), hora: copia?.hora, error }),
   };

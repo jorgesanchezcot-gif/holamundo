@@ -4,19 +4,18 @@
   font-weight: 100 900;
   font-display: swap;
 }
-/* Guardia: povidona yodada. Quirófano: verde de pijama quirúrgico. */
 :root {
-  --fondo: #f1f4f3; --hoja: #ffffff; --tinta: #17211f; --suave: #53625e; --linea: #d3dcd9;
-  --guardia: #a8431a; --sobre-guardia: #ffffff; --saliente: #f6dccd; --sobre-saliente: #7a2f10;
-  --quirofano: #1c6b5c; --consulta: #2f5d9b; --planta: #6b5a94; --sesion: #7d6410; --vacaciones: #43525c;
-  --sobre-turno: #ffffff;
+  --fondo: #f1f4f3; --hoja: #ffffff; --tinta: #17211f; --suave: #53625e; --linea: #d3dcd9; --foco: #2f5d9b;
+  --guardia: #c2470f; --sobre-guardia: #ffffff; --sobre-saliente: #7a2f10; --saliente: #eda27c;
+  --santaisabel: #2e9b4f; --sanlazaro: #2f6fd0; --cruzroja: #c2337f; --huvm: #7a4fc4; --quirofano: #1c6b5c;
+  --consulta: #d9a400; --planta: #5f7f12; --sesion: #8a6242; --libre: #93a19d; --vacaciones: #43525c; --personal: #12a5bf;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fondo: #101615; --hoja: #19211f; --tinta: #e8efed; --suave: #a1b1ac; --linea: #33403c;
-    --guardia: #ee8a5b; --sobre-guardia: #2a0f04; --saliente: #4a2a1b; --sobre-saliente: #ffc9ae;
-    --quirofano: #6cc5b1; --consulta: #8db4ea; --planta: #b9a7e4; --sesion: #d9bb5c; --vacaciones: #a9bac5;
-    --sobre-turno: #101615;
+    --fondo: #101615; --hoja: #19211f; --tinta: #e8efed; --suave: #a1b1ac; --linea: #33403c; --foco: #8db4ea;
+    --guardia: #f08a55; --sobre-guardia: #2a0f04; --sobre-saliente: #ffc9ae; --saliente: #a55a36;
+    --santaisabel: #5fcf82; --sanlazaro: #74a7f5; --cruzroja: #f07ab5; --huvm: #b394f0; --quirofano: #6cc5b1;
+    --consulta: #f0c541; --planta: #a9cc55; --sesion: #cfa27d; --libre: #7f8e89; --vacaciones: #a9bac5; --personal: #55cfe4;
   }
 }
 * { box-sizing: border-box; }
@@ -50,7 +49,7 @@ button.principal { background: var(--tinta); color: var(--fondo); border-color: 
 button.quitar { border: 0; background: none; padding: 0; width: 44px; flex: none; color: var(--suave); font-weight: 400; font-size: 1.3rem; line-height: 1; }
 button.quitar:hover { color: var(--guardia); }
 input, select { padding: 0 12px; width: 100%; min-width: 0; }
-:focus-visible { outline: 3px solid var(--consulta); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 
 form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-items: end; margin-bottom: 16px; }
 label { display: grid; gap: 4px; font-size: .9rem; color: var(--suave); grid-column: span 2; }
@@ -71,17 +70,22 @@ ul { list-style: none; margin: 0; padding: 0; }
 .cifra { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .vacio { color: var(--suave); padding: 12px 0; max-width: 55ch; }
 
-.turno { display: block; border-radius: 4px; font-size: .75rem; line-height: 1.5; font-weight: 600; margin-top: 3px; padding: 0 3px; text-align: center; overflow: hidden; white-space: nowrap; background: var(--c); color: var(--sobre-turno); }
-.t-guardia { --c: var(--guardia); color: var(--sobre-guardia); }
-.t-saliente { --c: var(--saliente); color: var(--sobre-saliente); }
-.t-quirofano { --c: var(--quirofano); } .t-consulta { --c: var(--consulta); }
-.t-planta { --c: var(--planta); } .t-sesion { --c: var(--sesion); } .t-vacaciones { --c: var(--vacaciones); }
-.t-plan { --c: transparent; color: var(--tinta); box-shadow: inset 0 0 0 1px var(--suave); }
+.turno { display: block; border-radius: 4px; border-left: 4px solid var(--c); font-size: .75rem; line-height: 1.5; font-weight: 600; margin-top: 3px; padding: 1px 5px; overflow: hidden; white-space: nowrap; background: color-mix(in srgb, var(--c) 20%, var(--hoja)); color: var(--tinta); }
+.t-guardia { --c: var(--guardia); } .t-saliente { --c: var(--saliente); }
+.t-santaisabel { --c: var(--santaisabel); } .t-sanlazaro { --c: var(--sanlazaro); } .t-cruzroja { --c: var(--cruzroja); }
+.t-huvm { --c: var(--huvm); } .t-quirofano { --c: var(--quirofano); } .t-consulta { --c: var(--consulta); }
+.t-planta { --c: var(--planta); } .t-sesion { --c: var(--sesion); } .t-libre { --c: var(--libre); }
+.t-vacaciones { --c: var(--vacaciones); } .t-personal { --c: var(--personal); }
+.turno.t-guardia { background: var(--c); color: var(--sobre-guardia); }
+.turno.t-libre, .turno.t-saliente { font-weight: 500; }
+.t-plan { --c: transparent; box-shadow: inset 0 0 0 1px var(--suave); }
 
-.turno.t-google { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding: 1px 4px; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.turno.t-google { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding: 2px 5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .punto { width: 14px; height: 14px; border-radius: 4px; flex: none; }
 .t-plan.punto { background: none; }
 .punto { background: var(--c); }
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 14px; font-size: .9rem; color: var(--suave); }
+.leyenda li { display: flex; align-items: center; gap: 8px; }
 .detalle { margin: 24px 0 8px; }
 .google { margin-bottom: 24px; }
 .dia[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--tinta); }
@@ -143,5 +147,7 @@ footer p { max-width: 55ch; }
   .grande .dia { min-height: 88px; }
   .grande .turno { font-size: .72rem; }
   .turno.t-google, .grande .turno.t-google { font-size: .68rem; padding: 1px 2px; }
+  .turno { border-left-width: 3px; padding: 1px 3px; }
+  .leyenda { gap: 4px 14px; font-size: .85rem; }
   .ent { display: none; } .abr { display: inline; }
 }
