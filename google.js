@@ -32,6 +32,10 @@ const calendario = (() => {
   // «Guardia trauma» cuenta como guardia; «Saliente de guardia» o «Sin guardia», no.
   const esGuardia = (t) => /(^|[^\p{L}])guardia([^\p{L}]|$)/iu.test(t) && !/salient|sin guardia/i.test(t);
 
+  // Lo que Google añade solo: festivos, fases de la luna, cumpleaños de contactos...
+  const calendarioAutomatico = (c) => /@group\.v\.calendar\.google\.com$/.test(c.id);
+  const eventoAutomatico = (e) => e.eventType === "birthday" && (!!e.birthdayProperties?.contact || e.birthdayProperties?.type === "self");
+
   function diasDe(e) {
     if (e.todoElDia) {
       const r = [];
@@ -72,14 +76,14 @@ const calendario = (() => {
     try {
       const d = hoy();
       const rango = { timeMin: fecha(sumar(d, -186)).toISOString(), timeMax: fecha(sumar(d, 400)).toISOString() };
-      const calendarios = (await pedir("/users/me/calendarList", { maxResults: 250 })).filter((c) => c.selected || c.primary);
+      const calendarios = (await pedir("/users/me/calendarList", { maxResults: 250 })).filter((c) => (c.selected || c.primary) && !calendarioAutomatico(c));
       const listas = await Promise.all(calendarios.map((c) =>
         pedir(`/calendars/${encodeURIComponent(c.id)}/events`, { ...rango, singleEvents: true, orderBy: "startTime", maxResults: 2500 })
           .then((l) => l.map((e) => ({ ...e, color: COLORES[e.colorId] || c.backgroundColor })))
           .catch((e) => { if (e.estado === 404) return []; throw e; })));
       if (mia !== ronda) return;
       const eventos = listas.flat()
-        .filter((e) => e.status !== "cancelled" && e.start && e.end && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
+        .filter((e) => e.status !== "cancelled" && !eventoAutomatico(e) && e.start && e.end && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
         .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, color: /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : "#039be5" }));
       copia = { hora: Date.now(), eventos };
       error = "";
