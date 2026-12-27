@@ -25,7 +25,7 @@ body {
   margin: 0; background: var(--fondo); color: var(--tinta);
   font: 1rem/1.5 "Hanken Grotesk", system-ui, sans-serif;
 }
-main, footer { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+main, footer { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
 main { padding-top: 40px; min-height: 70vh; }
 main:focus { outline: none; }
 h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.1; letter-spacing: -0.025em; font-weight: 700; margin: 0 0 8px; text-wrap: balance; }
@@ -71,11 +71,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 .cifra { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .vacio { color: var(--suave); padding: 12px 0; max-width: 55ch; }
 
-.tira { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); background: var(--hoja); border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; margin-bottom: 40px; }
-.tira li { padding: 10px 4px; text-align: center; border-left: 1px solid var(--linea); min-height: 104px; }
-.tira li:first-child { border-left: 0; box-shadow: inset 0 4px var(--tinta); }
-.tira .sem { display: block; font-size: .8rem; color: var(--suave); }
-.tira .num { display: block; font-size: 1.35rem; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .turno { display: block; border-radius: 4px; font-size: .75rem; line-height: 1.5; font-weight: 600; margin-top: 3px; padding: 0 3px; text-align: center; overflow: hidden; white-space: nowrap; background: var(--c); color: var(--sobre-turno); }
 .t-guardia { --c: var(--guardia); color: var(--sobre-guardia); }
 .t-saliente { --c: var(--saliente); color: var(--sobre-saliente); }
@@ -85,11 +80,18 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 .turno.t-google { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding: 1px 4px; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .punto { width: 14px; height: 14px; border-radius: 4px; flex: none; }
-h3 { font-size: 1rem; margin: 20px 0 8px; }
+.t-plan.punto { background: none; }
+.punto { background: var(--c); }
+.detalle { margin: 24px 0 8px; }
+.google { margin-bottom: 24px; }
 .dia[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--tinta); }
 
 .mes { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.mes h2 { margin: 0; flex: 1; }
+.mes h1, .mes h2 { margin: 0; flex: 1; }
+.mes + .entrada { margin-bottom: 20px; }
+.grande .dia { min-height: 124px; }
+.grande .turno { font-size: .85rem; }
+.grande .calendario > span { font-size: 1rem; }
 .mes button { width: 44px; padding: 0; }
 .pinceles { margin-bottom: 16px; }
 .pinceles button { padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; }
@@ -134,14 +136,12 @@ footer p { max-width: 55ch; }
   .menu a { flex: 1; text-align: center; padding: 14px 2px; font-size: .9rem; border-bottom: 0; border-top: 3px solid transparent; }
   footer { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
   #aviso { bottom: calc(72px + env(safe-area-inset-bottom)); width: max-content; }
-  .tira { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .tira li { min-height: 92px; }
-  .tira li:nth-child(8) { border-left: 0; }
-  .tira li:nth-child(n+8) { border-top: 1px solid var(--linea); }
   form > label:not(.ancho) { grid-column: span 3 !important; }
   form > button { grid-column: 1 / -1 !important; }
   .objetivo form > button { grid-column: auto !important; }
   .dia { min-height: 72px; padding: 4px 2px; }
-  .turno.t-google { font-size: .68rem; padding: 1px 2px; }
+  .grande .dia { min-height: 88px; }
+  .grande .turno { font-size: .72rem; }
+  .turno.t-google, .grande .turno.t-google { font-size: .68rem; padding: 1px 2px; }
   .ent { display: none; } .abr { display: inline; }
 }
