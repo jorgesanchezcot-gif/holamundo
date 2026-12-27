@@ -28,12 +28,34 @@
     color: transparent;
   }
   p { margin: 0; opacity: 0.75; font-size: 1rem; }
+  .boton {
+    display: inline-block;
+    margin-top: 28px;
+    padding: 14px 28px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #7ee7c7, #6aa9ff 55%, #c58cff);
+    color: #0b0f1a;
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 10px 30px rgba(106, 169, 255, 0.25);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .boton:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 34px rgba(106, 169, 255, 0.35);
+  }
+  .boton:focus-visible {
+    outline: 3px solid #f2f5ff;
+    outline-offset: 3px;
+  }
 </style>
 </head>
 <body>
   <main>
     <h1>¡Hola Mundo!</h1>
     <p>Página de prueba publicada con GitHub Pages.</p>
+    <a class="boton" href="mailto:jorgesanchezcot@gmail.com">Escríbeme a mi correo</a>
   </main>
 </body>
 </html>
