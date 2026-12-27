@@ -101,7 +101,7 @@ const editar = (nombre, id, cambios) => cambiar((d) => Object.assign(d[nombre].f
 
 /* ---------- Turnos ---------- */
 const marcado = (d, t) => (datos.turnos[d] || []).includes(t);
-const hay = (d, t) => marcado(d, t) || (t === "guardia" && calendario.guardia(d)) || (t === "quirofano" && calendario.quirofano(d));
+const hay = (d, t) => marcado(d, t) || calendario.tiene(d, t);
 // Días con ese turno a partir de una fecha, apuntados aquí o en Google.
 const proximos = (t, desde) => [...new Set([...Object.keys(datos.turnos), ...calendario.dias()])].filter((d) => d >= desde && hay(d, t)).sort();
 const turnosDe = (d) => Object.keys(TURNOS).filter((t) => hay(d, t));
@@ -154,25 +154,27 @@ function importe(form, nombre) {
 function etiquetasDia(d) {
   const e = [];
   const google = calendario.eventos(d);
-  if (saliente(d) && !google.some((g) => /salient/i.test(g.titulo))) e.push(["saliente", "Saliente", "Sal"]);
+  if (saliente(d) && !google.some((g) => g.clase === "saliente" || g.clase === "libre")) e.push(["saliente", "Saliente", "Sal"]);
   for (const t of datos.turnos[d] || []) e.push([t, ...TURNOS[t]]);
   const n = planesDe(d).length;
   if (n) e.push(["plan", n > 1 ? `${n} planes` : "Plan", n > 1 ? `${n} pl.` : "Plan"]);
   for (const g of google) e.push(["google", g.titulo, g.titulo, g]);
   return e;
 }
-// Los quirófanos llevan siempre el verde de quirófano; el resto, su color de Google.
-const marcaGoogle = (clase, e) => (calendario.esQuirofano(e) ? { class: `${clase} t-quirofano` } : { class: clase, style: colores(e.color) });
-// Texto oscuro o claro según el color de fondo del evento.
-function colores(fondo = "#039be5") {
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(fondo.slice(i, i + 2), 16) / 255) ** 2.2);
-  return `background:${fondo};color:${0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#111111" : "#ffffff"}`;
+const LEYENDA = [["guardia", "Guardia"], ["saliente", "Saliente"], ["santaisabel", "Quirófano Santa Isabel"], ["sanlazaro", "Quirófano San Lázaro"],
+  ["cruzroja", "Quirófano Cruz Roja"], ["huvm", "Quirófano HUVM"], ["quirofano", "Quirófano"], ["consulta", "Consulta"], ["planta", "Planta"],
+  ["sesion", "Sesión o reunión"], ["libre", "Libre"], ["vacaciones", "Vacaciones"], ["personal", "Personal"], ["plan", "Plan"]];
+// Solo lo que sale en ese mes.
+function leyenda(dias) {
+  const usados = new Set(dias.flatMap((d) => etiquetasDia(d).map(([t, , , evento]) => (evento ? evento.clase : t))));
+  return h("ul", { class: "leyenda", "aria-label": "Colores" }, LEYENDA.filter(([t]) => usados.has(t)).map(([t, n]) =>
+    h("li", {}, h("span", { class: `punto t-${t}` }), n)));
 }
 const MAX_ETIQUETAS = 4;
 const recortar = (l) => (l.length > MAX_ETIQUETAS
   ? [...l.slice(0, MAX_ETIQUETAS - 1), h("span", { class: "turno t-plan" }, `+${l.length - MAX_ETIQUETAS + 1}`)] : l);
 const pintarEtiquetas = (d) => recortar(etiquetasDia(d).map(([t, largo, corto, evento]) =>
-  h("span", { title: largo, ...(evento ? marcaGoogle("turno t-google", evento) : { class: `turno t-${t}` }) }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto))));
+  h("span", { title: largo, class: evento ? `turno t-google t-${evento.clase}` : `turno t-${t}` }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto))));
 
 function selectorMes(mes, alCambiar, titulo = "h2") {
   return h("div", { class: "mes" }, h(titulo, {}, nombreMes(mes)),
@@ -225,11 +227,13 @@ function calendarioMes(d) {
   const turnos = etiquetasDia(elegido).filter(([t]) => t !== "google" && t !== "plan");
   const planes = planesDe(elegido).sort(porFecha);
   const linea = (punto, texto, detalle) => h("li", {}, punto, h("span", { class: "texto" }, texto, detalle && h("small", {}, detalle)));
+  const diasMes = Array.from({ length: total }, (_, i) => `${ui.mesHoy}-${dos(i + 1)}`);
   return h("section", { class: "grande" },
+    leyenda(diasMes),
     h("div", { class: "calendario" },
       DIAS_SEMANA.map((s) => h("span", {}, s)),
       Array.from({ length: hueco }, () => h("i")),
-      Array.from({ length: total }, (_, i) => `${ui.mesHoy}-${dos(i + 1)}`).map((x) => {
+      diasMes.map((x) => {
         const propios = etiquetasDia(x).filter(([t]) => t !== "google" && t !== "plan");
         const suyos = planesDe(x).sort(porFecha);
         const evs = calendario.eventos(x);
@@ -239,7 +243,7 @@ function calendarioMes(d) {
           onclick: () => { ui.diaElegido = x; pintar(); },
         }, h("b", {}, String(fecha(x).getDate())), recortar([
           ...propios.map(([t, n, corto]) => h("span", { class: `turno t-${t}` }, h("span", { class: "ent" }, n), h("span", { class: "abr" }, corto))),
-          ...evs.map((e) => h("span", { title: e.titulo, ...marcaGoogle("turno t-google", e) },
+          ...evs.map((e) => h("span", { title: e.titulo, class: `turno t-google t-${e.clase}` },
             empieza(x, e) && h("span", { class: "ent" }, `${horaDe(e.inicio)} `), e.titulo)),
           ...suyos.map((p) => h("span", { class: "turno t-google t-plan", title: p.titulo }, p.hora && h("span", { class: "ent" }, `${p.hora} `), p.titulo)),
         ]));
@@ -248,7 +252,7 @@ function calendarioMes(d) {
     h("h2", { class: "detalle" }, mayuscula(formato(elegido, largo))),
     eventos.length + turnos.length + planes.length ? h("ul", { class: "lista" },
       turnos.map(([t, n]) => linea(h("span", { class: `punto t-${t}` }), n)),
-      eventos.map((e) => linea(h("span", marcaGoogle("punto", e)), e.titulo, e.todoElDia ? "Todo el día" : empieza(elegido, e) ? `${horaDe(e.inicio)} a ${horaDe(e.fin)}` : "Continúa")),
+      eventos.map((e) => linea(h("span", { class: `punto t-${e.clase}` }), e.titulo, e.todoElDia ? "Todo el día" : empieza(elegido, e) ? `${horaDe(e.inicio)} a ${horaDe(e.fin)}` : "Continúa")),
       planes.map((p) => linea(h("span", { class: "punto t-plan" }), p.titulo, p.hora ? `Plan, ${p.hora}` : "Plan")))
       : vacio("Nada apuntado este día."));
 }
@@ -309,11 +313,12 @@ function vistaTrabajo() {
   return [
     h("h1", {}, "Trabajo"),
     h("p", { class: "entrada" }, "Elige un turno y toca los días que lo tienes. Vuelve a tocar un día para quitarlo. El saliente aparece solo al día siguiente de cada guardia.",
-      calendario.activo && " Los eventos de Google Calendar con la palabra «guardia» también cuentan, y los que acaban en Q y un número, como «Q3», cuentan como quirófano. Esos se cambian en Google."),
+      calendario.activo && " Las guardias, quirófanos, consultas y sesiones de Google Calendar también cuentan; esos se cambian en su calendario."),
     h("section", {},
       selectorMes(ui.mes, (x) => { ui.mes = x; pintar(); }),
       h("div", { class: "fila pinceles", role: "group", "aria-label": "Turno que vas a marcar" }, Object.entries(TURNOS).map(([t, [n]]) =>
         h("button", { type: "button", class: `t-${t}`, "aria-pressed": String(t === ui.pincel), "data-foco": `p-${t}`, onclick: () => { ui.pincel = t; pintar(); } }, n))),
+      leyenda(dias),
       h("div", { class: "calendario" },
         DIAS_SEMANA.map((s) => h("span", {}, s)),
         Array.from({ length: hueco }, () => h("i")),
@@ -328,7 +333,7 @@ function vistaTrabajo() {
         Array.from({ length: (7 - ((hueco + total) % 7)) % 7 }, () => h("i"))),
       h("p", { class: "nota resumen" }, cuenta.length ? `Días este mes. ${cuenta.map(([n, c]) => `${n}: ${c}`).join(", ")}.` : "Todavía no has marcado ningún turno este mes.")),
     seccion("Próximos quirófanos", quirofanos.length
-      ? h("ul", { class: "lista" }, quirofanos.map((d) => h("li", {}, h("span", { class: "punto t-quirofano" }),
+      ? h("ul", { class: "lista" }, quirofanos.map((d) => h("li", {}, h("span", { class: `punto t-${calendario.eventos(d).find(calendario.esQuirofano)?.clase || "quirofano"}` }),
         h("span", { class: "texto" }, calendario.eventos(d).filter(calendario.esQuirofano).map((e) => e.titulo).join(", ") || "Quirófano",
           h("small", {}, formato(d, { weekday: "long", day: "numeric", month: "long" }))))))
       : vacio("No tienes próximos quirófanos apuntados.")),
