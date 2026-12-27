@@ -1,8 +1,8 @@
 "use strict";
 
 // Identificador público de la aplicación en Google Cloud. No es una contraseña.
-// Mientras esté vacío, la página no muestra nada de Google Calendar.
-const GOOGLE_CLIENTE = "";
+// Si está vacío, la página no muestra nada de Google Calendar.
+const GOOGLE_CLIENTE = "625882317197-bv5ocv39jrg8f1sjv2ahh7ruovumvd64.apps.googleusercontent.com";
 
 const calendario = (() => {
   const API = "https://www.googleapis.com/calendar/v3";
