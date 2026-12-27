@@ -54,6 +54,14 @@ const calendario = (() => {
     });
   }
 
+  // El planning trae a los compañeros en la descripción: título, «Programados» y nombres separados por comas.
+  function leerCompaneros(e) {
+    const lineas = (e.description || "").replace(/<[^>]*>/g, "\n").split(/\\+n|\n/).map((l) => l.replace(/\\+,/g, ",").trim());
+    return lineas.filter((l) => l !== (e.summary || "").trim())
+      .flatMap((l) => l.split(",")).map((n) => n.trim().replace(/\s+/g, " "))
+      .filter((n) => n.includes(" ")); // Los encabezados son de una sola palabra.
+  }
+
   // Lo que Google añade solo: festivos, fases de la luna, cumpleaños de contactos...
   const calendarioAutomatico = (c) => /@group\.v\.calendar\.google\.com$/.test(c.id);
   const eventoAutomatico = (e) => e.eventType === "birthday" && (!!e.birthdayProperties?.contact || e.birthdayProperties?.type === "self");
@@ -73,11 +81,16 @@ const calendario = (() => {
   }
   function indexar() {
     porDia = new Map();
-    const vistos = new Set(); // El mismo evento puede llegar por dos calendarios.
-    const eventos = (copia?.eventos || []).filter((e) => {
+    const unicos = new Map(); // El mismo evento puede llegar por dos calendarios: vale el que trae compañeros.
+    for (const e of copia?.eventos || []) {
       const clave = `${e.titulo}|${e.inicio}|${e.fin}`;
-      return !vistos.has(clave) && vistos.add(clave);
-    }).map((e) => ({ ...e, titulo: nombreLegible(e.titulo), clase: clasificar(e.titulo, e.delPlanning) }));
+      if (!unicos.has(clave) || (e.companeros?.length && !unicos.get(clave).companeros?.length)) unicos.set(clave, e);
+    }
+    const eventos = [...unicos.values()].map((e) => {
+      const clase = clasificar(e.titulo, e.delPlanning);
+      const conEquipo = clase === "guardia" || QUIROFANOS.includes(clase);
+      return { ...e, clase, titulo: nombreLegible(e.titulo), companeros: conEquipo ? (e.companeros || []).map(nombreLegible) : [] };
+    });
     for (const e of eventos) for (const d of diasDe(e)) porDia.set(d, [...(porDia.get(d) || []), e]);
     for (const l of porDia.values()) l.sort((a, b) => ORDEN.indexOf(a.clase) - ORDEN.indexOf(b.clase) || b.todoElDia - a.todoElDia || new Date(a.inicio) - new Date(b.inicio));
   }
@@ -112,7 +125,7 @@ const calendario = (() => {
       if (mia !== ronda) return;
       const eventos = listas.flat()
         .filter((e) => e.status !== "cancelled" && !eventoAutomatico(e) && e.start && e.end && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
-        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, delPlanning: e.delPlanning }));
+        .map((e) => ({ titulo: e.summary || "Sin título", todoElDia: !!e.start.date, inicio: e.start.date || e.start.dateTime, fin: e.end.date || e.end.dateTime, delPlanning: e.delPlanning, companeros: e.delPlanning ? leerCompaneros(e) : [] }));
       copia = { hora: Date.now(), eventos };
       error = "";
       indexar();

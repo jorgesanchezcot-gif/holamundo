@@ -174,7 +174,9 @@ const MAX_ETIQUETAS = 4;
 const recortar = (l) => (l.length > MAX_ETIQUETAS
   ? [...l.slice(0, MAX_ETIQUETAS - 1), h("span", { class: "turno t-plan" }, `+${l.length - MAX_ETIQUETAS + 1}`)] : l);
 const pintarEtiquetas = (d) => recortar(etiquetasDia(d).map(([t, largo, corto, evento]) =>
-  h("span", { title: largo, class: evento ? `turno t-google t-${evento.clase}` : `turno t-${t}` }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto))));
+  h("span", { title: largo, class: evento ? `turno t-google t-${evento.clase}` : `turno t-${t}` }, h("span", { class: "ent" }, largo), h("span", { class: "abr" }, corto), evento && equipo(evento))));
+// Compañeros en pequeño. En el móvil no caben en la casilla y salen en el detalle del día.
+const equipo = (e) => e.companeros.length > 0 && h("small", { class: "ent equipo" }, e.companeros.join(", "));
 
 function selectorMes(mes, alCambiar, titulo = "h2") {
   return h("div", { class: "mes" }, h(titulo, {}, nombreMes(mes)),
@@ -237,14 +239,14 @@ function calendarioMes(d) {
         const propios = etiquetasDia(x).filter(([t]) => t !== "google" && t !== "plan");
         const suyos = planesDe(x).sort(porFecha);
         const evs = calendario.eventos(x);
-        const nombres = [...propios.map(([, n]) => n), ...evs.map((e) => e.titulo), ...suyos.map((p) => p.titulo)];
+        const nombres = [...propios.map(([, n]) => n), ...evs.map((e) => [e.titulo, ...e.companeros].join(", ")), ...suyos.map((p) => p.titulo)];
         return h("button", { type: "button", class: `dia${x === d ? " hoy" : ""}`, "data-foco": `m-${x}`, "aria-pressed": String(x === elegido),
           "aria-label": `${formato(x, largo)}: ${nombres.join(", ") || "sin eventos"}`,
           onclick: () => { ui.diaElegido = x; pintar(); },
         }, h("b", {}, String(fecha(x).getDate())), recortar([
           ...propios.map(([t, n, corto]) => h("span", { class: `turno t-${t}` }, h("span", { class: "ent" }, n), h("span", { class: "abr" }, corto))),
           ...evs.map((e) => h("span", { title: e.titulo, class: `turno t-google t-${e.clase}` },
-            empieza(x, e) && h("span", { class: "ent" }, `${horaDe(e.inicio)} `), e.titulo)),
+            empieza(x, e) && h("span", { class: "ent" }, `${horaDe(e.inicio)} `), e.titulo, equipo(e))),
           ...suyos.map((p) => h("span", { class: "turno t-google t-plan", title: p.titulo }, p.hora && h("span", { class: "ent" }, `${p.hora} `), p.titulo)),
         ]));
       }),
@@ -252,7 +254,9 @@ function calendarioMes(d) {
     h("h2", { class: "detalle" }, mayuscula(formato(elegido, largo))),
     eventos.length + turnos.length + planes.length ? h("ul", { class: "lista" },
       turnos.map(([t, n]) => linea(h("span", { class: `punto t-${t}` }), n)),
-      eventos.map((e) => linea(h("span", { class: `punto t-${e.clase}` }), e.titulo, e.todoElDia ? "Todo el día" : empieza(elegido, e) ? `${horaDe(e.inicio)} a ${horaDe(e.fin)}` : "Continúa")),
+      eventos.map((e) => linea(h("span", { class: `punto t-${e.clase}` }), e.titulo,
+        [e.todoElDia ? (e.clase === "consulta" && /\btarde\b/i.test(e.titulo) ? "Por la tarde" : "Todo el día") : empieza(elegido, e) ? `${horaDe(e.inicio)} a ${horaDe(e.fin)}` : "Continúa",
+          e.companeros.length && `Con ${e.companeros.join(", ")}`].filter(Boolean).join(". "))),
       planes.map((p) => linea(h("span", { class: "punto t-plan" }), p.titulo, p.hora ? `Plan, ${p.hora}` : "Plan")))
       : vacio("Nada apuntado este día."));
 }
@@ -335,7 +339,8 @@ function vistaTrabajo() {
     seccion("Próximos quirófanos", quirofanos.length
       ? h("ul", { class: "lista" }, quirofanos.map((d) => h("li", {}, h("span", { class: `punto t-${calendario.eventos(d).find(calendario.esQuirofano)?.clase || "quirofano"}` }),
         h("span", { class: "texto" }, calendario.eventos(d).filter(calendario.esQuirofano).map((e) => e.titulo).join(", ") || "Quirófano",
-          h("small", {}, formato(d, { weekday: "long", day: "numeric", month: "long" }))))))
+          h("small", {}, formato(d, { weekday: "long", day: "numeric", month: "long" })),
+          calendario.eventos(d).filter((e) => calendario.esQuirofano(e) && e.companeros.length).map((e) => h("small", {}, `Con ${e.companeros.join(", ")}`))))))
       : vacio("No tienes próximos quirófanos apuntados.")),
     seccion("Libro quirúrgico",
       h("p", { class: "nota", style: "margin-bottom:16px" }, "No escribas nombres, números de historia ni ningún otro dato de pacientes."),
