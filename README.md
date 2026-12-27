@@ -2,7 +2,7 @@
 
 Mi página para organizar el día a día: trabajo como residente de traumatología, ocio, ahorro y tareas.
 
-- **Hoy**: los próximos 14 días de un vistazo, tareas de hoy, planes y balance del mes.
+- **Hoy**: el mes entero en grande (con Google Calendar, turnos y planes), tareas de hoy, planes y balance del mes.
 - **Trabajo**: calendario de turnos (el saliente se calcula solo) y libro quirúrgico.
 - **Ocio**: planes y próximos fines de semana sin guardia.
 - **Ahorro**: ingresos, gastos y objetivos.
